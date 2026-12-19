@@ -8,7 +8,6 @@ const IS_MOBILE =
   window.matchMedia('(max-width: 768px)').matches ||
   window.matchMedia('(pointer: coarse)').matches;
 
-// Smooth 60 FPS quality scaling on mobile while keeping full richness on desktop
 const QUALITY = IS_MOBILE ? 0.68 : 1.0;
 
 function createRNG(seed = 20261219) {
@@ -23,6 +22,7 @@ function createRNG(seed = 20261219) {
 
 const rng = createRNG(884217);
 const rand = (a, b) => a + (b - a) * rng();
+const pick = (arr) => arr[Math.floor(rng() * arr.length)];
 const gauss = () => {
   const u = Math.max(1e-6, rng());
   const v = rng();
@@ -36,7 +36,7 @@ const smoothstep = (e0, e1, x) => {
 };
 
 // ============================================================================
-// 2. VIDEO-EXACT PALETTE & BOUQUET PROPORTIONS
+// 2. PALETTE & BOUQUET PROPORTIONS
 // ============================================================================
 const LILY_RINGS = [
   { count: 1, polarDeg: 4.0, azOffsetDeg: 0.0 },
@@ -52,41 +52,59 @@ const LEAF_COUNT = 48;
 const DOME_CENTER = new THREE.Vector3(0, 1.02, 0);
 const DOME_RADIUS = 0.96;
 
-const C_LILY_WHITE  = new THREE.Color(255 / 255, 252 / 255, 254 / 255);
-const C_LILY_PINK   = new THREE.Color(255 / 255,  84 / 255, 172 / 255);
-const C_LILY_DEEP   = new THREE.Color(232 / 255,  10 / 255, 108 / 255);
-const C_LILY_SPOT   = new THREE.Color(142 / 255,   6 / 255,  52 / 255);
-const C_LILY_THROAT = new THREE.Color(218 / 255, 242 / 255, 122 / 255);
+const C_LILY_WHITE   = new THREE.Color(255 / 255, 252 / 255, 254 / 255);
+const C_LILY_PINK    = new THREE.Color(255 / 255,  84 / 255, 172 / 255);
+const C_LILY_DEEP    = new THREE.Color(232 / 255,  10 / 255, 108 / 255);
+const C_LILY_SPOT    = new THREE.Color(142 / 255,   6 / 255,  52 / 255);
+const C_LILY_THROAT  = new THREE.Color(218 / 255, 242 / 255, 122 / 255);
 const C_MORPHO_LIGHT = new THREE.Color(160 / 255, 244 / 255, 255 / 255);
 
+// Multilingual Suhani token index groups
+const TOK_ALL_SUHANI = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+const TOK_CORE_LANGS = [1, 2, 3, 4, 5, 6, 7, 8];
+const TOK_HEART_LANGS = [9, 10, 11, 12, 13, 14, 1, 2, 3];
+
 // ============================================================================
-// 3. ULTRA-CRISP 4x4 CODE-TOKEN ATLAS + DEDICATED SOFT HALO TEXTURE
+// 3. MULTILINGUAL "SUHANI" 4x4 TEXTURE ATLAS (EN, HI, PA, UR, JA, KO)
 // ============================================================================
-function buildTokenAtlas() {
-  const size = 2048;
+const ATLAS_TOKENS = [
+  { text: '.',         font: 'JetBrains Mono',       baseSize: 160 }, // 0: velvety micro-dot
+  { text: 'Suhani',    font: 'JetBrains Mono',       baseSize: 122 }, // 1: English
+  { text: 'सुहानी',     font: 'Noto Sans Devanagari', baseSize: 132 }, // 2: Hindi
+  { text: 'ਸੁਹਾਨੀ',     font: 'Noto Sans Gurmukhi',   baseSize: 132 }, // 3: Punjabi
+  { text: 'سہانی',     font: 'Noto Sans Arabic',     baseSize: 136 }, // 4: Urdu
+  { text: 'スハニ',     font: 'Noto Sans JP',         baseSize: 130 }, // 5: Japanese
+  { text: '수하니',     font: 'Noto Sans KR',         baseSize: 130 }, // 6: Korean
+  { text: 'SUHANI',    font: 'JetBrains Mono',       baseSize: 112 }, // 7: English Caps
+  { text: 'suhani',    font: 'JetBrains Mono',       baseSize: 120 }, // 8: English Lower
+  { text: 'Suhani ♡',  font: 'JetBrains Mono',       baseSize: 102 }, // 9: English Heart
+  { text: 'सुहानी ♡',   font: 'Noto Sans Devanagari', baseSize: 114 }, // 10: Hindi Heart
+  { text: 'ਸੁਹਾਨੀ ♡',   font: 'Noto Sans Gurmukhi',   baseSize: 114 }, // 11: Punjabi Heart
+  { text: 'سہانی ♡',   font: 'Noto Sans Arabic',     baseSize: 118 }, // 12: Urdu Heart
+  { text: 'スハニ ♡',   font: 'Noto Sans JP',         baseSize: 112 }, // 13: Japanese Heart
+  { text: '수하니 ♡',   font: 'Noto Sans KR',         baseSize: 112 }, // 14: Korean Heart
+  { text: '__STAR__',  font: 'JetBrains Mono',       baseSize: 120 }, // 15: soft stardust sparkle
+];
+
+const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = 2048;
+atlasCanvas.height = 2048;
+
+function drawTokenAtlas(canvas) {
+  const size = canvas.width;
   const cols = 4;
-  const cell = size / cols; // 512px per cell for sharp macro zoom
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  const cell = size / cols;
   const ctx = canvas.getContext('2d');
   ctx.clearRect(0, 0, size, size);
-
-  const tokens = [
-    '.', ';', 'lily()', 'bloom()',
-    'rose()', 'rose(){}', 'leaf', 'leaf()',
-    'wrap', 'paper()', 'bow()', 'ribbon()',
-    '\\/', 'fly()', 'morpho()', '__STAR__'
-  ];
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  tokens.forEach((tok, idx) => {
+  ATLAS_TOKENS.forEach((item, idx) => {
     const cx = (idx % cols) * cell + cell * 0.5;
     const cy = Math.floor(idx / cols) * cell + cell * 0.5;
 
-    if (tok === '__STAR__') {
+    if (item.text === '__STAR__') {
       const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, cell * 0.44);
       grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
       grad.addColorStop(0.24, 'rgba(255,255,255,0.95)');
@@ -99,7 +117,7 @@ function buildTokenAtlas() {
       return;
     }
 
-    if (tok === '.') {
+    if (item.text === '.') {
       const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, cell * 0.34);
       grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
       grad.addColorStop(0.65, 'rgba(255,255,255,0.95)');
@@ -111,27 +129,50 @@ function buildTokenAtlas() {
       return;
     }
 
-    let fontSize = 114;
-    if (tok.length <= 2) fontSize = 212;
-    else if (tok.length <= 5) fontSize = 134;
-    else if (tok.length <= 6) fontSize = 120;
-    else if (tok.length <= 8) fontSize = 98;
+    // Auto-fit text width inside cell so zero bleeding occurs between scripts
+    let fontSize = item.baseSize;
+    const fontStack = `"${item.font}", "Noto Sans Devanagari", "Noto Sans Gurmukhi", "Noto Sans Arabic", "Noto Sans JP", "Noto Sans KR", "JetBrains Mono", sans-serif`;
+    ctx.font = `700 ${fontSize}px ${fontStack}`;
+    const measured = ctx.measureText(item.text).width;
+    const maxW = cell * 0.84;
+    if (measured > maxW) {
+      fontSize = Math.floor(fontSize * (maxW / measured));
+      ctx.font = `700 ${fontSize}px ${fontStack}`;
+    }
 
-    ctx.font = `700 ${fontSize}px "JetBrains Mono", "Fira Code", "Consolas", monospace`;
     ctx.shadowColor = 'rgba(255, 255, 255, 0.48)';
     ctx.shadowBlur = 10;
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(tok, cx, cy);
+    ctx.fillText(item.text, cx, cy);
     ctx.shadowBlur = 0;
-    ctx.fillText(tok, cx, cy);
+    ctx.fillText(item.text, cx, cy);
   });
+}
 
-  const tex = new THREE.CanvasTexture(canvas);
+function buildTokenAtlas() {
+  drawTokenAtlas(atlasCanvas);
+  const tex = new THREE.CanvasTexture(atlasCanvas);
   tex.flipY = false;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
   tex.needsUpdate = true;
+
+  // Redraw crisp GPU atlas automatically the instant Google Fonts finish loading
+  if (document.fonts && document.fonts.load) {
+    const loads = [
+      document.fonts.load('700 96px "JetBrains Mono"', 'Suhani'),
+      document.fonts.load('700 96px "Noto Sans Devanagari"', 'सुहानी'),
+      document.fonts.load('700 96px "Noto Sans Gurmukhi"', 'ਸੁਹਾਨੀ'),
+      document.fonts.load('700 96px "Noto Sans Arabic"', 'سہانی'),
+      document.fonts.load('700 96px "Noto Sans JP"', 'スハニ'),
+      document.fonts.load('700 96px "Noto Sans KR"', '수하니'),
+    ];
+    Promise.allSettled(loads).then(() => {
+      drawTokenAtlas(atlasCanvas);
+      tex.needsUpdate = true;
+    });
+  }
   return tex;
 }
 
@@ -165,7 +206,7 @@ const sizeArr  = new Float32Array(MAX_POINTS);
 const tokArr   = new Float32Array(MAX_POINTS);
 const delayArr = new Float32Array(MAX_POINTS);
 const bloomArr = new Float32Array(MAX_POINTS * 3);
-const metaArr  = new Float32Array(MAX_POINTS * 2); // x = AO, y = category
+const metaArr  = new Float32Array(MAX_POINTS * 2);
 
 let ptCount = 0;
 
@@ -198,17 +239,14 @@ function addPoint(
   colArr[i3 + 1] = clamp(g, 0, 1.3);
   colArr[i3 + 2] = clamp(b, 0, 1.3);
 
-  // Slightly boost mobile particle size so reduced count still looks equally dense & silky
   sizeArr[ptCount] = size * (IS_MOBILE ? 1.16 : 1.0);
   tokArr[ptCount]  = tokenIdx;
 
-  // Bottom-to-top silky spiral sweep matching frames 00:00 -> 00:03
   const hNorm = clamp((y + 2.55) / 5.15, 0, 1);
   const angle = Math.atan2(z, x);
   const spiral = ((angle + Math.PI) / (Math.PI * 2)) * 0.16;
   delayArr[ptCount] = clamp(hNorm * 0.72 + spiral + rand(-0.07, 0.07), 0, 0.98);
 
-  // Start scattered from butterfly's sweeping entry trail
   const swirlR = 2.4 + rand(0.15, 3.6);
   const swirlA = angle - 2.3 + rand(-0.75, 0.75);
   startArr[i3]     = Math.cos(swirlA) * swirlR - 0.55;
@@ -249,12 +287,16 @@ function sphericalDir(polarRad, azimuthRad) {
 }
 
 // ============================================================================
-// 5. BUILD 15 STARGAZER LILIES (Lush Full Dome — 1 + 5 + 9 Rings)
+// 5. BUILD 15 STARGAZER LILIES + EXACT BUTTERFLY PERCH TARGET ON HERO FLOWER
 // ============================================================================
 const lilyDirs = [];
 const tmpCol = new THREE.Color();
 
-function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
+// Exact perch coordinates on the front-facing petal of the top hero lily
+const perchLocalPos = new THREE.Vector3(0, 2.25, 0.45);
+const perchLocalLook = new THREE.Vector3(0.25, 2.32, 0.95);
+
+function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0, isHeroTop = false) {
   const { t, b, n } = makeBasis(axis);
 
   const uSteps = Math.round(35 * Math.sqrt(QUALITY));
@@ -262,7 +304,7 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
 
   for (let pIdx = 0; pIdx < 6; pIdx++) {
     const isInner = pIdx % 2 === 0;
-    const pAngle = (pIdx / 6) * Math.PI * 2 + rollOffset + rand(-0.035, 0.035);
+    const pAngle = (pIdx / 6) * Math.PI * 2 + rollOffset + (isHeroTop ? 0 : rand(-0.035, 0.035));
     const dirR = t.clone().multiplyScalar(Math.cos(pAngle))
       .addScaledVector(b, Math.sin(pAngle)).normalize();
     const dirS = new THREE.Vector3().crossVectors(n, dirR).normalize();
@@ -271,7 +313,25 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
     const maxW   = (isInner ? PETAL_WIDTH : SEPAL_WIDTH) * scale * rand(0.96, 1.04);
     const tiltUp = isInner ? 0.52 : 0.39;
 
-    // Authentic deep-ruby Stargazer freckles clustered near inner petal heart
+    // Record exact resting spot on the front petal of the top hero lily
+    if (isHeroTop && pIdx === 0) {
+      const uP = 0.48;
+      const radialP = length * (0.06 + 0.96 * Math.pow(uP, 0.86));
+      const archP = length * (tiltUp * Math.sin(uP * Math.PI * 0.88) + 0.05);
+      const liftP = archP + 0.16; // Rest cleanly on top of the petal surface
+
+      perchLocalPos.set(
+        basePos.x + dirR.x * radialP + n.x * liftP,
+        basePos.y + dirR.y * radialP + n.y * liftP,
+        basePos.z + dirR.z * radialP + n.z * liftP
+      );
+      // Butterfly faces slightly outward and gently tilted along the hero petal
+      perchLocalLook.copy(perchLocalPos)
+        .addScaledVector(dirR, 0.55)
+        .addScaledVector(dirS, 0.22)
+        .addScaledVector(n, 0.16);
+    }
+
     const spotCount = isInner ? 20 : 14;
     const spots = [];
     for (let s = 0; s < spotCount; s++) {
@@ -287,7 +347,6 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
         const u = clamp((iu + rand(-0.32, 0.32)) / uSteps, 0.015, 0.995);
         const v = clamp(((iv + rand(-0.32, 0.32)) / vSteps) * 2 - 1, -1, 1);
 
-        // Full sculptural lance-ovate petal profile
         const wEnv = Math.pow(Math.sin(u * Math.PI), 0.68) * (1.0 - 0.14 * u);
         const side = v * maxW * wEnv;
 
@@ -314,7 +373,6 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
         const ny = n.y + dirR.y * (-curlSlope * 0.52) + dirS.y * sideSlope;
         const nz = n.z + dirR.z * (-curlSlope * 0.52) + dirS.z * sideSlope;
 
-        // ---- Vivid Video-Matched Stargazer Lily Gradient ----
         const absV = Math.abs(v);
         const pinkBand = (1.0 - smoothstep(0.30, 0.72, absV)) * (1.0 - smoothstep(0.74, 0.93, u));
         const deepFlame = (1.0 - smoothstep(0.05, 0.36, absV)) * (1.0 - smoothstep(0.42, 0.78, u));
@@ -325,11 +383,9 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
         tmpCol.lerp(C_LILY_DEEP, clamp(deepFlame * 0.68, 0, 1));
         tmpCol.lerp(C_LILY_THROAT, clamp(limeStar * 0.9, 0, 1));
 
-        // Luminous crisp white outer margin
         const whiteTrim = smoothstep(0.72, 0.94, absV) + smoothstep(0.84, 0.97, u);
         tmpCol.lerp(C_LILY_WHITE, clamp(whiteTrim, 0, 1));
 
-        // Dark crimson freckles
         let spotMask = 0;
         for (let s = 0; s < spots.length; s++) {
           const sp = spots[s];
@@ -343,19 +399,10 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
         const jitter = rand(0.96, 1.04);
         const ao = lerp(0.62, 1.08, smoothstep(0.05, 0.55, u)) * (isInner ? 1.03 : 0.96);
 
-        const rTok = rng();
-        let tokIdx = 0;
-        let ptSize = 12.5;
-        if (rTok < 0.36) {
-          tokIdx = 0;
-          ptSize = rand(10.5, 14.5);
-        } else if (rTok < 0.72) {
-          tokIdx = 2; // lily()
-          ptSize = rand(19.0, 26.5);
-        } else {
-          tokIdx = 3; // bloom()
-          ptSize = rand(20.0, 27.5);
-        }
+        // Woven from multilingual "Suhani" + subtle micro-dots for lush velvet body
+        const isDot = rng() < 0.28;
+        const tokIdx = isDot ? 0 : pick(TOK_ALL_SUHANI);
+        const ptSize = isDot ? rand(10.5, 14.5) : rand(20.0, 28.0);
 
         const bloomAmt = u * 0.44;
         const bx = (n.x * 0.52 - dirR.x * 0.64) * bloomAmt;
@@ -372,7 +419,6 @@ function buildStargazerLily(basePos, axis, scale = 1.0, rollOffset = 0) {
       }
     }
 
-    // Dew drops sparkling on the upper petal surface
     for (let d = 0; d < DEW_PER_PETAL; d++) {
       const u = rand(0.20, 0.85);
       const v = rand(-0.66, 0.66);
@@ -450,8 +496,9 @@ LILY_RINGS.forEach((ring, rIdx) => {
   const azOffRad = THREE.MathUtils.degToRad(ring.azOffsetDeg);
 
   for (let i = 0; i < ring.count; i++) {
-    const az = azOffRad + (i / ring.count) * Math.PI * 2 + rand(-0.05, 0.05);
-    const pVar = polarRad + rand(-0.035, 0.035);
+    const isHeroTop = rIdx === 0 && i === 0;
+    const az = azOffRad + (i / ring.count) * Math.PI * 2 + (isHeroTop ? 0 : rand(-0.05, 0.05));
+    const pVar = polarRad + (isHeroTop ? 0 : rand(-0.035, 0.035));
     const dir = sphericalDir(pVar, az);
     lilyDirs.push(dir.clone());
 
@@ -462,13 +509,13 @@ LILY_RINGS.forEach((ring, rIdx) => {
         dir.z * DOME_RADIUS * 1.06
       )
     );
-    const lilyScale = rIdx === 0 ? 1.05 : rIdx === 1 ? rand(0.96, 1.04) : rand(0.90, 0.98);
-    buildStargazerLily(base, dir, lilyScale, rand(0, Math.PI * 2));
+    const lilyScale = isHeroTop ? 1.06 : rIdx === 1 ? rand(0.96, 1.04) : rand(0.90, 0.98);
+    buildStargazerLily(base, dir, lilyScale, isHeroTop ? 0 : rand(0, Math.PI * 2), isHeroTop);
   }
 });
 
 // ============================================================================
-// 6. BUILD TUCKED BLUSH & ROSE-PINK ROSES (16 Roses)
+// 6. BUILD TUCKED BLUSH & ROSE-PINK ROSES (Suhani Tokens)
 // ============================================================================
 function buildRose(basePos, axis, radius = 0.44) {
   const { t, b, n } = makeBasis(axis);
@@ -491,9 +538,9 @@ function buildRose(basePos, axis, radius = 0.44) {
     const cg = lerp(0.16, 0.74, Math.pow(frac, 1.25));
     const cb = lerp(0.44, 0.85, Math.pow(frac, 1.15));
 
-    const rTok = rng();
-    const tokIdx = rTok < 0.36 ? 1 : rTok < 0.72 ? 4 : 5;
-    const sz = tokIdx === 1 ? rand(11, 14.5) : rand(18, 24);
+    const isDot = rng() < 0.24;
+    const tokIdx = isDot ? 0 : pick(TOK_ALL_SUHANI);
+    const sz = isDot ? rand(10.5, 14) : rand(18.5, 25);
     const ao = lerp(0.50, 1.04, frac);
 
     addPoint(
@@ -526,7 +573,7 @@ roseSpecs.forEach(({ polar, az }) => {
 });
 
 // ============================================================================
-// 7. BUILD 48 EMERALD LEAVES
+// 7. BUILD 48 EMERALD LEAVES (Suhani Tokens)
 // ============================================================================
 function buildLeaf(basePos, axis, length = 1.12, width = 0.32) {
   const { t, b, n } = makeBasis(axis);
@@ -548,9 +595,9 @@ function buildLeaf(basePos, axis, length = 1.12, width = 0.32) {
       const cg = lerp(0.24, 0.56, u) + vein * 0.14;
       const cb = lerp(0.11, 0.24, u) + vein * 0.05;
 
-      const rTok = rng();
-      const tokIdx = rTok < 0.34 ? 1 : rTok < 0.68 ? 6 : 7;
-      const sz = tokIdx === 1 ? rand(10, 13.5) : rand(17, 23);
+      const isDot = rng() < 0.22;
+      const tokIdx = isDot ? 0 : pick(TOK_CORE_LANGS);
+      const sz = isDot ? rand(10, 13.5) : rand(18, 24);
 
       addPoint(
         basePos.x + n.x * fwd + t.x * side + b.x * droop,
@@ -578,7 +625,7 @@ for (let i = 0; i < LEAF_COUNT; i++) {
 }
 
 // ============================================================================
-// 8. BUILD GYPSOPHILA (Baby's Breath Clusters — Exact Video Algorithm)
+// 8. BUILD GYPSOPHILA (Baby's Breath Sparkle Clusters)
 // ============================================================================
 for (let k = 0; k < 52; k++) {
   const polar = THREE.MathUtils.degToRad(rand(16.0, 82.0));
@@ -606,7 +653,7 @@ for (let k = 0; k < 52; k++) {
 }
 
 // ============================================================================
-// 9. BUILD DIAGONAL-FOLD KOREAN DUSTY-ROSE WRAPPING CONE + SKIRT
+// 9. BUILD DUSTY-ROSE WRAPPING PAPER + SKIRT (100% Multilingual "Suhani")
 // ============================================================================
 function buildWrappingPaper() {
   const waistY = -1.66;
@@ -629,7 +676,6 @@ function buildWrappingPaper() {
         const u = clamp((ih + rand(-0.32, 0.32)) / hSteps, 0, 1);
         const v = clamp(((ia + rand(-0.32, 0.32)) / aSteps) * 2 - 1, -1, 1);
 
-        // Diagonal overlapping florist fold silhouette
         const diagTilt = v * 0.22 * u;
         const arch = Math.cos(v * Math.PI * 0.42);
         const y = lerp(waistY, topY - (1.0 - arch) * 0.36 + diagTilt, u);
@@ -645,7 +691,6 @@ function buildWrappingPaper() {
         const nx = Math.cos(az) - Math.sin(az) * pleatDeriv;
         const nz = Math.sin(az) + Math.cos(az) * pleatDeriv;
 
-        // Soft matte dusty-rose paper with paler blush-cream upper edge
         const ridge = 0.5 + 0.5 * Math.sin(v * Math.PI * 2.5);
         const rimLight = smoothstep(0.82, 1.0, u);
         const cr = lerp(0.76, 0.96, ridge * 0.58 + rimLight * 0.42);
@@ -654,16 +699,17 @@ function buildWrappingPaper() {
 
         const ao = lerp(0.54, 1.02, u * 0.72 + ridge * 0.28);
 
-        const rTok = rng();
-        const tokIdx = rTok < 0.36 ? 1 : rTok < 0.68 ? 8 : 9;
-        const sz = tokIdx === 1 ? rand(11, 14.5) : rand(18, 24);
+        // Richly woven with Suhani in Hindi, English, Punjabi, Urdu, Japanese & Korean
+        const isDot = rng() < 0.14;
+        const tokIdx = isDot ? 0 : pick(TOK_ALL_SUHANI);
+        const sz = isDot ? rand(10.5, 13.5) : rand(20, 27);
 
         addPoint(px, y, pz, nx, 0.22, nz, cr, cg, cb, sz, tokIdx, ao, 3);
       }
     }
   }
 
-  // Neat Flared Lower Paper Skirt
+  // Flared Lower Paper Skirt
   const skirtH = Math.round(22 * Math.sqrt(QUALITY));
   const skirtA = Math.round(86 * Math.sqrt(QUALITY));
   for (let ih = 0; ih <= skirtH; ih++) {
@@ -679,16 +725,21 @@ function buildWrappingPaper() {
       const cg = lerp(0.42, 0.64, ridge);
       const cb = lerp(0.50, 0.72, ridge);
 
-      const tokIdx = rng() < 0.38 ? 1 : rng() < 0.70 ? 8 : 9;
-      const sz = tokIdx === 1 ? rand(10.5, 13.5) : rand(17, 22);
-      addPoint(Math.cos(az) * r, y, Math.sin(az) * r, Math.cos(az), -0.3, Math.sin(az), cr, cg, cb, sz, tokIdx, lerp(0.58, 0.94, ridge * 0.5 + u * 0.5), 3);
+      const isDot = rng() < 0.14;
+      const tokIdx = isDot ? 0 : pick(TOK_ALL_SUHANI);
+      const sz = isDot ? rand(10, 13) : rand(19, 25);
+      addPoint(
+        Math.cos(az) * r, y, Math.sin(az) * r,
+        Math.cos(az), -0.3, Math.sin(az),
+        cr, cg, cb, sz, tokIdx, lerp(0.58, 0.94, ridge * 0.5 + u * 0.5), 3
+      );
     }
   }
 }
 buildWrappingPaper();
 
 // ============================================================================
-// 10. BUILD DELICATE SATIN RIBBON BOW (Waist + Symmetrical Loops + Tails)
+// 10. BUILD SATIN RIBBON BOW (Suhani ♡ Tokens)
 // ============================================================================
 function buildRibbonBow() {
   const waistY = -1.66;
@@ -707,8 +758,9 @@ function buildRibbonBow() {
     const hOff = rand(-0.08, 0.08);
     const r = waistR + Math.cos(hOff * 16.0) * 0.024;
     const [cr, cg, cb] = ribbonCol(0.35 + 0.35 * Math.cos(hOff * 18.0));
-    const tokIdx = rng() < 0.35 ? 0 : rng() < 0.68 ? 10 : 11;
-    addPoint(Math.cos(az) * r, waistY + hOff, Math.sin(az) * r, Math.cos(az), 0, Math.sin(az), cr, cg, cb, tokIdx === 0 ? 11 : 18, tokIdx, 0.96, 4);
+    const isDot = rng() < 0.18;
+    const tokIdx = isDot ? 0 : pick(TOK_HEART_LANGS);
+    addPoint(Math.cos(az) * r, waistY + hOff, Math.sin(az) * r, Math.cos(az), 0, Math.sin(az), cr, cg, cb, isDot ? 11 : 19, tokIdx, 0.96, 4);
   }
 
   // Center knot
@@ -716,7 +768,7 @@ function buildRibbonBow() {
     const a = rand(0, Math.PI * 2);
     const b = rand(-1, 1);
     const [cr, cg, cb] = ribbonCol(0.6);
-    addPoint(Math.cos(a) * 0.10, waistY + b * 0.095, waistR + 0.05 + Math.sin(a) * 0.07, Math.cos(a), b, 1, cr, cg, cb, 13, 10, 1.0, 4);
+    addPoint(Math.cos(a) * 0.10, waistY + b * 0.095, waistR + 0.05 + Math.sin(a) * 0.07, Math.cos(a), b, 1, cr, cg, cb, 16, pick(TOK_HEART_LANGS), 1.0, 4);
   }
 
   // Symmetrical Bow Loops
@@ -729,8 +781,9 @@ function buildRibbonBow() {
       const loopZ = waistR + 0.07 + 0.20 * Math.sin(t * 0.5) * Math.cos(t * 0.5) + 0.07 * Math.sin(t);
       const spec = Math.pow(Math.max(0, Math.sin(t * 0.5)), 2.0) * (1.0 - Math.abs(w) * 0.45);
       const [cr, cg, cb] = ribbonCol(spec);
-      const tokIdx = rng() < 0.35 ? 0 : rng() < 0.68 ? 10 : 11;
-      addPoint(loopX, loopY + w * 0.088, loopZ + Math.cos(w * 1.4) * 0.025, side * 0.3, w * 0.3, 1, cr, cg, cb, tokIdx === 0 ? 11 : 18, tokIdx, 0.98, 4);
+      const isDot = rng() < 0.18;
+      const tokIdx = isDot ? 0 : pick(TOK_HEART_LANGS);
+      addPoint(loopX, loopY + w * 0.088, loopZ + Math.cos(w * 1.4) * 0.025, side * 0.3, w * 0.3, 1, cr, cg, cb, isDot ? 11 : 19, tokIdx, 0.98, 4);
     }
   });
 
@@ -743,15 +796,16 @@ function buildRibbonBow() {
       const tailY = waistY - 0.04 - 0.88 * u;
       const tailZ = waistR + 0.11 + 0.20 * Math.sin(u * Math.PI * 0.85) + 0.05 * Math.cos(u * 6.0);
       const [cr, cg, cb] = ribbonCol(0.45 + 0.4 * Math.sin(u * 6.0));
-      const tokIdx = rng() < 0.36 ? 0 : rng() < 0.68 ? 10 : 11;
-      addPoint(tailX + w * 0.075, tailY, tailZ + w * 0.02 * side, side * 0.2, 0.1, 1, cr, cg, cb, tokIdx === 0 ? 11 : 18, tokIdx, 0.96, 4);
+      const isDot = rng() < 0.18;
+      const tokIdx = isDot ? 0 : pick(TOK_HEART_LANGS);
+      addPoint(tailX + w * 0.075, tailY, tailZ + w * 0.02 * side, side * 0.2, 0.1, 1, cr, cg, cb, isDot ? 11 : 19, tokIdx, 0.96, 4);
     }
   });
 }
 buildRibbonBow();
 
 // ============================================================================
-// 11. BUILD IRIDESCENT BLUE MORPHO BUTTERFLY (Exact Video Wing Silhouette)
+// 11. BUILD IRIDESCENT BLUE MORPHO BUTTERFLY (Woven with Suhani Tokens)
 // ============================================================================
 function buildButterflyGeometry() {
   const span = 0.78;
@@ -771,7 +825,6 @@ function buildButterflyGeometry() {
       const wx = rand(0.02, 1.0);
       const wz = rand(-0.76, 0.90);
 
-      // Swept sculpted Morpho Menelaus forewing + rounded hindwing
       const foreMask =
         Math.pow((wx - 0.48) / 0.54, 2) +
         Math.pow((wz - (0.24 + wx * 0.26)) / (0.36 + 0.10 * (1 - wx)), 2);
@@ -785,7 +838,6 @@ function buildButterflyGeometry() {
       const scallop = Math.sin(wz * 22.0) * 0.036;
       if (d > 0.96 + scallop) continue;
 
-      // Crisp dark velvety black outer border + white edge dots (like frame 00:09!)
       const isBorder = d > 0.70;
       const isWhiteDot = isBorder && d > 0.79 && d < 0.91 && Math.abs(Math.sin(wz * 19.0)) > 0.85;
       const radialGrad = clamp(Math.hypot(wx * 0.95, wz * 0.82), 0, 1);
@@ -805,9 +857,9 @@ function buildButterflyGeometry() {
 
       const rTok = rng();
       const tokIdx = isBorder
-        ? (rTok < 0.68 ? 0 : 12)
-        : (rTok < 0.34 ? 15 : rTok < 0.62 ? 12 : rTok < 0.82 ? 13 : 14);
-      const sz = (tokIdx === 15 ? rand(15, 22) : tokIdx === 0 ? rand(11, 15) : rand(18, 26)) * (IS_MOBILE ? 1.15 : 1.0);
+        ? (rTok < 0.62 ? 0 : pick(TOK_CORE_LANGS))
+        : (rTok < 0.26 ? 15 : pick(TOK_ALL_SUHANI));
+      const sz = (tokIdx === 15 ? rand(15, 22) : tokIdx === 0 ? rand(11, 15) : rand(19, 27)) * (IS_MOBILE ? 1.15 : 1.0);
 
       bPos.push(side * wx * span, Math.sin(wx * Math.PI) * 0.035, wz * span);
       bCol.push(r, g, b);
@@ -821,7 +873,6 @@ function buildButterflyGeometry() {
   sampleWing(-1);
   sampleWing(1);
 
-  // Dark slender body
   for (let i = 0; i < 160; i++) {
     const u = rand(-0.46, 0.42);
     const rBody = 0.044 * Math.sin(clamp((u + 0.46) / 0.88, 0, 1) * Math.PI);
@@ -833,7 +884,6 @@ function buildButterflyGeometry() {
     bSide.push(0);
   }
 
-  // Curved glowing antennae
   [-1, 1].forEach((side) => {
     for (let i = 0; i < 24; i++) {
       const f = i / 23;
@@ -855,7 +905,7 @@ function buildButterflyGeometry() {
 }
 
 // ============================================================================
-// 12. THREE.JS SCENE, RENDERER & MOBILE-RESPONSIVE CAMERA FRAMING
+// 12. THREE.JS SCENE, RENDERER & MOBILE-RESPONSIVE CAMERA
 // ============================================================================
 const container = document.getElementById('canvas-wrap');
 const scene = new THREE.Scene();
@@ -886,25 +936,13 @@ controls.zoomSpeed = IS_MOBILE ? 0.85 : 1.0;
 controls.enablePan = false;
 controls.minDistance = 1.65;
 controls.maxDistance = 14.5;
-controls.target.set(0, 0.16, 0);
 
-// Auto-calculates ideal wide & macro distances for both portrait phones and wide monitors
 function getResponsiveCameraDistances() {
   const aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-  if (aspect < 0.62) {
-    // Tall mobile portrait (9:19.5 / 9:20)
-    return { wideZ: 10.6, wideY: 0.95, macroZ: 3.45, targetY: 0.05 };
-  }
-  if (aspect < 0.85) {
-    // Standard portrait phone / narrow tablet
-    return { wideZ: 9.4, wideY: 0.98, macroZ: 3.15, targetY: 0.10 };
-  }
-  if (aspect < 1.25) {
-    // Square / tablet
-    return { wideZ: 8.2, wideY: 1.02, macroZ: 2.85, targetY: 0.16 };
-  }
-  // Desktop widescreen
-  return { wideZ: 7.45, wideY: 1.05, macroZ: 2.65, targetY: 0.18 };
+  if (aspect < 0.62) return { wideZ: 10.6, wideY: 0.95, macroZ: 3.55, targetY: 0.05 };
+  if (aspect < 0.85) return { wideZ: 9.4,  wideY: 0.98, macroZ: 3.20, targetY: 0.10 };
+  if (aspect < 1.25) return { wideZ: 8.2,  wideY: 1.02, macroZ: 2.90, targetY: 0.16 };
+  return { wideZ: 7.45, wideY: 1.05, macroZ: 2.75, targetY: 0.18 };
 }
 
 let camLayout = getResponsiveCameraDistances();
@@ -915,14 +953,21 @@ const tokenAtlas = buildTokenAtlas();
 const glowTex = buildGlowTexture();
 
 // ============================================================================
-// 13. BOUQUET GROUP + SOFT INNER SHADOW VOLUME (Prevents Hollow Gaps)
+// 13. BOUQUET GROUP, PERCH ANCHORS & INNER CORE
 // ============================================================================
 const bouquetGroup = new THREE.Group();
-// Romantic subtle florist tilt matching the video silhouette
 bouquetGroup.rotation.z = -0.055;
 scene.add(bouquetGroup);
 
-// Recessed dark-crimson velvet inner dome fades in after intro so zero black void shows between petals
+// Anchors move automatically with the rotating bouquet so perched butterfly stays locked onto the petal!
+const perchAnchor = new THREE.Object3D();
+perchAnchor.position.copy(perchLocalPos);
+bouquetGroup.add(perchAnchor);
+
+const perchLookAnchor = new THREE.Object3D();
+perchLookAnchor.position.copy(perchLocalLook);
+bouquetGroup.add(perchLookAnchor);
+
 const coreMat = new THREE.MeshBasicMaterial({
   color: 0x260512,
   transparent: true,
@@ -940,7 +985,7 @@ coreCone.rotation.x = Math.PI;
 bouquetGroup.add(coreCone);
 
 // ============================================================================
-// 14. ULTRA-SMOOTH BOUQUET CODE-TOKEN SHADER (Zero-Pop Morph Crossfade)
+// 14. ULTRA-SMOOTH BOUQUET SHADER (Stardust -> Multilingual Suhani Tokens)
 // ============================================================================
 const bouquetGeo = new THREE.BufferGeometry();
 bouquetGeo.setAttribute('position',  new THREE.BufferAttribute(posArr.subarray(0, ptCount * 3), 3));
@@ -990,7 +1035,6 @@ const bouquetMat = new THREE.ShaderMaterial({
     void main() {
       float startT = aDelay * 0.54;
       float p = smoothstep(startT, startT + 0.46, uIntro);
-      // Quintic ease-out for ultra-silky deceleration
       float inv = 1.0 - p;
       float ease = 1.0 - inv * inv * inv * inv;
 
@@ -1003,12 +1047,10 @@ const bouquetMat = new THREE.ShaderMaterial({
       float cs = cos(swirlAng), sn = sin(swirlAng);
       pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
 
-      // Gentle organic breathing sway
       float sway = sin(uTime * 1.15 + position.x * 1.35 + position.y * 0.85) * 0.012 * ease;
       pos.x += sway;
       pos.z += cos(uTime * 0.95 + position.z * 1.35) * 0.010 * ease;
 
-      // Soft velvet 3D lighting + petal translucency
       vec3 N = normalize(normalMatrix * aNormal);
       vec3 L = normalize((viewMatrix * vec4(uLightDir, 0.0)).xyz);
       vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
@@ -1032,11 +1074,11 @@ const bouquetMat = new THREE.ShaderMaterial({
       vDist = -mvPosition.z;
 
       float dustScale = mix(0.60, 1.0, smoothstep(0.38, 0.90, p));
-      float zoomCrisp = mix(1.04, 1.24, smoothstep(6.2, 2.3, vDist));
+      float zoomCrisp = mix(1.04, 1.26, smoothstep(6.2, 2.3, vDist));
       float sz = aSize * dustScale * zoomCrisp * uPixelRatio * (6.2 / max(vDist, 0.85));
 
       float appear = smoothstep(0.0, 0.08, p);
-      gl_PointSize = clamp(sz * appear, 0.0, 76.0);
+      gl_PointSize = clamp(sz * appear, 0.0, 80.0);
       gl_Position = projectionMatrix * mvPosition;
     }
   `,
@@ -1052,7 +1094,6 @@ const bouquetMat = new THREE.ShaderMaterial({
     void main() {
       if (vMorph < 0.02) discard;
 
-      // Sample stardust dot (cell 15) + micro code-token smoothly (NO abrupt pop!)
       vec2 dustUV = (vec2(3.0, 3.0) + gl_PointCoord) / 4.0;
       float idx = floor(vTokenIdx + 0.5);
       vec2 tokUV = (vec2(mod(idx, 4.0), floor(idx / 4.0)) + gl_PointCoord) / 4.0;
@@ -1060,10 +1101,7 @@ const bouquetMat = new THREE.ShaderMaterial({
       vec4 dustTex = texture2D(uAtlas, dustUV);
       vec4 tokTex  = texture2D(uAtlas, tokUV);
 
-      // Smooth morph blend: stardust -> crisp code tokens
       float tokenBlend = smoothstep(0.52, 0.94, vMorph);
-
-      // At wide shots keep a subtle velvety body; at macro zoom show pure razor-sharp typography
       float wideVelvet = smoothstep(3.6, 7.6, vDist) * 0.24 * tokenBlend;
       float alpha = mix(dustTex.a, max(tokTex.a, dustTex.a * wideVelvet), tokenBlend);
 
@@ -1078,11 +1116,10 @@ const bouquetMat = new THREE.ShaderMaterial({
   `
 });
 
-const bouquetMesh = new THREE.Points(bouquetGeo, bouquetMat);
-bouquetGroup.add(bouquetMesh);
+bouquetGroup.add(new THREE.Points(bouquetGeo, bouquetMat));
 
 // ============================================================================
-// 15. CRYSTALLINE DEW DROPS + SUBTLE DEEP-SPACE DUST MOTES
+// 15. CRYSTALLINE DEW DROPS + AMBIENT STARDUST
 // ============================================================================
 const ambientStars = IS_MOBILE ? 140 : 240;
 for (let i = 0; i < ambientStars; i++) {
@@ -1213,16 +1250,15 @@ const haloSprite = new THREE.Sprite(
   new THREE.SpriteMaterial({
     map: glowTex,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.40,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   })
 );
-haloSprite.scale.set(2.25, 2.25, 1);
+haloSprite.scale.set(2.1, 2.1, 1);
 butterflyGroup.add(haloSprite);
 scene.add(butterflyGroup);
 
-// Dynamic Stardust Wake Trail
 const TRAIL_MAX = IS_MOBILE ? 900 : 1500;
 const trailPos  = new Float32Array(TRAIL_MAX * 3);
 const trailVel  = new Float32Array(TRAIL_MAX * 3);
@@ -1281,13 +1317,13 @@ function emitTrail(origin, count, isIntroBurst) {
     const i3 = idx * 3;
     trailCursor = (trailCursor + 1) % TRAIL_MAX;
 
-    trailPos[i3]     = origin.x + (Math.random() - 0.5) * 0.44;
-    trailPos[i3 + 1] = origin.y + (Math.random() - 0.5) * 0.34;
-    trailPos[i3 + 2] = origin.z + (Math.random() - 0.5) * 0.44;
+    trailPos[i3]     = origin.x + (Math.random() - 0.5) * 0.40;
+    trailPos[i3 + 1] = origin.y + (Math.random() - 0.5) * 0.30;
+    trailPos[i3 + 2] = origin.z + (Math.random() - 0.5) * 0.40;
 
-    trailVel[i3]     = (Math.random() - 0.5) * (isIntroBurst ? 0.58 : 0.20);
-    trailVel[i3 + 1] = -0.16 - Math.random() * 0.36;
-    trailVel[i3 + 2] = (Math.random() - 0.5) * (isIntroBurst ? 0.58 : 0.20);
+    trailVel[i3]     = (Math.random() - 0.5) * (isIntroBurst ? 0.58 : 0.18);
+    trailVel[i3 + 1] = -0.15 - Math.random() * 0.32;
+    trailVel[i3 + 2] = (Math.random() - 0.5) * (isIntroBurst ? 0.58 : 0.18);
 
     trailLife[idx] = 1.0;
 
@@ -1295,27 +1331,32 @@ function emitTrail(origin, count, isIntroBurst) {
     trailCol[i3]     = pinkSpark ? 1.00 : 0.54;
     trailCol[i3 + 1] = pinkSpark ? 0.68 : 0.93;
     trailCol[i3 + 2] = pinkSpark ? 0.88 : 1.00;
-    trailSize[idx]   = isIntroBurst ? (7 + Math.random() * 11) : (5 + Math.random() * 7.5);
+    trailSize[idx]   = isIntroBurst ? (7 + Math.random() * 11) : (4.5 + Math.random() * 7.0);
   }
 }
 
 // ============================================================================
-// 17. CHOREOGRAPHY & HUD CONTROLS
+// 17. BUTTERFLY FLIGHT -> ORBIT ROUNDS -> GRACEFUL PERCH ON HERO LILY
 // ============================================================================
-function getButterflyPos(t, out) {
-  if (t < 4.0) {
-    const p = t / 4.0;
+const T_INTRO_END   = 4.2;   // Bouquet finishes blooming
+const T_LAND_START  = 9.2;   // After circling rounds, butterfly begins swooping down
+const T_LAND_END    = 12.2;  // Touches down & perches softly on the top Stargazer lily
+
+function getFlightPos(t, out) {
+  if (t < T_INTRO_END) {
+    const p = t / T_INTRO_END;
     const ease = smoothstep(0.0, 1.0, p);
     const ang = -2.35 + p * Math.PI * 2.55;
-    const rad = lerp(2.75, 1.92, ease);
-    const y   = lerp(-1.15, 2.25, ease) + Math.sin(p * Math.PI * 3.0) * 0.32;
+    const rad = lerp(2.75, 2.05, ease);
+    const y   = lerp(-1.15, 2.15, ease) + Math.sin(p * Math.PI * 3.0) * 0.32;
     return out.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
   }
-  const u = t - 4.0;
-  const ang = 0.2 + u * 0.52;
-  const rad = 1.98 + Math.sin(u * 0.85) * 0.46;
-  const y   = 1.85 + Math.sin(u * 1.25) * 0.52;
-  return out.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad + 0.22);
+  // Scenic rounds circling around the upper bouquet before landing
+  const u = t - T_INTRO_END;
+  const ang = 0.2 + u * 1.15;
+  const rad = 2.05 - smoothstep(0.0, 5.2, u) * 0.45 + Math.sin(u * 1.4) * 0.22;
+  const y   = 2.15 + Math.sin(u * 1.7) * 0.38;
+  return out.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
 }
 
 let autoCinema = true;
@@ -1361,8 +1402,17 @@ btnZoom.addEventListener('click', () => {
 // 18. SILKY 60 FPS RENDER LOOP
 // ============================================================================
 const clock = new THREE.Clock();
-const bPos = new THREE.Vector3();
-const bNext = new THREE.Vector3();
+const flightPos = new THREE.Vector3();
+const flightNext = new THREE.Vector3();
+const perchWorld = new THREE.Vector3();
+const perchLookWorld = new THREE.Vector3();
+const finalButterflyPos = new THREE.Vector3();
+
+const flightDummy = new THREE.Object3D();
+const perchDummy = new THREE.Object3D();
+const flightQuat = new THREE.Quaternion();
+const perchQuat = new THREE.Quaternion();
+
 const wideVec = new THREE.Vector3();
 const macroVec = new THREE.Vector3();
 const targetWide = new THREE.Vector3();
@@ -1375,36 +1425,76 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.045);
   elapsed += dt;
 
-  const introProgress = clamp(elapsed / 4.2, 0, 1);
+  const introProgress = clamp(elapsed / T_INTRO_END, 0, 1);
 
   bouquetUniforms.uTime.value  = elapsed;
   bouquetUniforms.uIntro.value = introProgress;
   dewMat.uniforms.uTime.value  = elapsed;
   dewMat.uniforms.uIntro.value = introProgress;
 
-  // Fade inner dark-rose core gently once petals solidify
   coreMat.opacity = smoothstep(0.62, 0.98, introProgress) * 0.92;
 
-  // Slow, hypnotic bouquet rotation
-  bouquetGroup.rotation.y =
-    Math.sin(elapsed * 0.20) * 0.34 + (elapsed > 4.0 ? (elapsed - 4.0) * 0.12 : 0);
+  // Gentle romantic bouquet motion (slows into a calm sway once butterfly perches)
+  const rotSlow = 1.0 - smoothstep(T_LAND_START, T_LAND_END + 1.0, elapsed) * 0.55;
+  bouquetGroup.rotation.y = Math.sin(elapsed * 0.22) * (0.42 * rotSlow + 0.14);
+  bouquetGroup.updateMatrixWorld(true);
 
-  // Smooth Morpho Butterfly flight & synced body bob
-  const flapSpeed = elapsed < 4.0 ? 26.0 : 21.0;
-  const flapWave = Math.sin(elapsed * flapSpeed);
-  butterflyUniforms.uWingAngle.value = flapWave * 0.86 + 0.14;
+  // Get exact live world coordinates of the hero lily petal perch
+  perchAnchor.getWorldPosition(perchWorld);
+  perchLookAnchor.getWorldPosition(perchLookWorld);
 
-  getButterflyPos(elapsed, bPos);
-  getButterflyPos(elapsed + 0.06, bNext);
-  bPos.y += Math.cos(elapsed * flapSpeed) * 0.032; // Natural wingbeat lift
+  // Landing blend: 0 = flying/orbiting, 0..1 = swooping down, 1 = seated on flower!
+  const landBlend = smoothstep(T_LAND_START, T_LAND_END, elapsed);
+  const easeLand = landBlend * landBlend * (3.0 - 2.0 * landBlend);
 
-  butterflyGroup.position.copy(bPos);
-  butterflyGroup.lookAt(bNext);
-  butterflyGroup.rotateZ(Math.sin(elapsed * 1.9) * 0.16);
+  // 1. Flight position & orientation
+  getFlightPos(elapsed, flightPos);
+  getFlightPos(elapsed + 0.06, flightNext);
 
-  // Emit stardust wake
-  const emitCount = elapsed < 3.6 ? (IS_MOBILE ? 9 : 14) : (IS_MOBILE ? 2 : 4);
-  emitTrail(bPos, emitCount, elapsed < 3.6);
+  const flapSpeed = elapsed < T_INTRO_END ? 26.0 : 21.0;
+  const flightFlap = Math.sin(elapsed * flapSpeed) * 0.86 + 0.14;
+  flightPos.y += Math.cos(elapsed * flapSpeed) * 0.032 * (1.0 - easeLand);
+
+  flightDummy.position.copy(flightPos);
+  flightDummy.lookAt(flightNext);
+  flightDummy.rotateZ(Math.sin(elapsed * 1.9) * 0.16);
+  flightQuat.copy(flightDummy.quaternion);
+
+  // 2. Perched orientation (resting naturally along the top lily petal)
+  perchDummy.position.copy(perchWorld);
+  perchDummy.lookAt(perchLookWorld);
+  perchDummy.rotateX(-0.18); // Slight graceful pitch showing glowing wings
+  perchQuat.copy(perchDummy.quaternion);
+
+  // 3. Blend seamlessly from orbiting flight -> graceful arc -> settled on petal
+  finalButterflyPos.lerpVectors(flightPos, perchWorld, easeLand);
+  finalButterflyPos.y += Math.sin(easeLand * Math.PI) * 0.58; // Soft descending swoop arc
+
+  butterflyGroup.position.copy(finalButterflyPos);
+  butterflyGroup.quaternion.slerpQuaternions(flightQuat, perchQuat, easeLand);
+
+  // Subtle scale-down as it lands so proportions sit delicately on the lily petal
+  const bScale = lerp(1.0, 0.78, easeLand);
+  butterflyGroup.scale.setScalar(bScale);
+
+  // 4. Realistic wing animation: rapid flying flap -> serene slow perched wing breathing
+  const perchTime = Math.max(0, elapsed - T_LAND_END);
+  const perchBreath = 0.56 + 0.44 * Math.sin(perchTime * 1.35 - 0.6);
+  const gentleFlutter = Math.sin(perchTime * 11.0) * 0.035 * Math.pow(Math.max(0, Math.sin(perchTime * 0.45)), 6.0);
+  butterflyUniforms.uWingAngle.value = lerp(flightFlap, perchBreath + gentleFlutter, easeLand);
+
+  // Soften glow slightly when resting calmly on petal
+  haloSprite.material.opacity = lerp(0.42, 0.24, easeLand);
+
+  // 5. Emit stardust trail while flying, then taper off peacefully once perched
+  if (landBlend < 0.96) {
+    const emitCount = elapsed < 3.6
+      ? (IS_MOBILE ? 9 : 14)
+      : Math.max(1, Math.round((IS_MOBILE ? 2 : 4) * (1.0 - landBlend)));
+    emitTrail(finalButterflyPos, emitCount, elapsed < 3.6);
+  } else if (Math.random() < 0.12) {
+    emitTrail(finalButterflyPos, 1, false);
+  }
 
   for (let i = 0; i < TRAIL_MAX; i++) {
     if (trailLife[i] <= 0) continue;
@@ -1419,26 +1509,27 @@ function animate() {
   trailGeo.attributes.aColor.needsUpdate   = true;
   trailGeo.attributes.aSize.needsUpdate    = true;
 
-  // Smooth Responsive Cinema Camera (Wide Intro -> Hero -> Macro Token Zoom -> Pull Back)
-  const damp = 1.0 - Math.exp(-3.4 * dt);
+  // 6. Smooth Cinema Camera (Wide Intro -> Watch Rounds & Landing -> Macro Close-up on Butterfly + Suhani Tokens)
+  const damp = 1.0 - Math.exp(-3.2 * dt);
   if (autoCinema) {
-    const cycle = elapsed % 18.0;
     let zoomAmt = 0;
-    if (elapsed > 6.4) {
-      const zIn  = smoothstep(6.6, 9.2, cycle);
-      const zOut = 1.0 - smoothstep(12.8, 15.8, cycle);
+    if (elapsed > 11.4) {
+      const cycle = (elapsed - 11.4) % 14.0;
+      const zIn  = smoothstep(0.0, 2.8, cycle);
+      const zOut = 1.0 - smoothstep(7.8, 10.6, cycle);
       zoomAmt = zIn * zOut;
     }
 
     wideVec.set(
-      Math.sin(elapsed * 0.24) * 0.65,
-      camLayout.wideY + Math.sin(elapsed * 0.34) * 0.14,
+      Math.sin(elapsed * 0.22) * 0.65,
+      camLayout.wideY + Math.sin(elapsed * 0.30) * 0.12,
       camLayout.wideZ
     );
-    macroVec.set(0.28, 1.84, camLayout.macroZ);
+    // Macro zoom frames the perched butterfly on the top lily + multilingual Suhani petals
+    macroVec.set(perchWorld.x + 0.35, perchWorld.y + 0.35, camLayout.macroZ);
 
     targetWide.set(0, camLayout.targetY, 0);
-    targetMacro.set(0.05, 1.30, 0.36);
+    targetMacro.set(perchWorld.x, perchWorld.y - 0.18, perchWorld.z);
 
     desiredCam.lerpVectors(wideVec, macroVec, zoomAmt);
     desiredTarget.lerpVectors(targetWide, targetMacro, zoomAmt);
@@ -1446,8 +1537,8 @@ function animate() {
     camera.position.lerp(desiredCam, damp);
     controls.target.lerp(desiredTarget, damp);
   } else if (manualZoomPreset) {
-    macroVec.set(0.26, 1.80, camLayout.macroZ - 0.12);
-    targetMacro.set(0.04, 1.30, 0.38);
+    macroVec.set(perchWorld.x + 0.32, perchWorld.y + 0.32, camLayout.macroZ - 0.15);
+    targetMacro.set(perchWorld.x, perchWorld.y - 0.18, perchWorld.z);
     camera.position.lerp(macroVec, damp);
     controls.target.lerp(targetMacro, damp);
   }

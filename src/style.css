@@ -1,0 +1,242 @@
+:root {
+  --bg-pure: #000000;
+  --hud-bg: rgba(10, 8, 14, 0.62);
+  --hud-border: rgba(255, 162, 212, 0.22);
+  --text-main: #f7edf3;
+  --text-muted: rgba(255, 224, 240, 0.56);
+  --accent-pink: rgba(255, 84, 172, 0.28);
+  --accent-pink-border: rgba(255, 130, 198, 0.6);
+  --accent-cyan: rgba(160, 244, 255, 0.18);
+  --accent-cyan-border: rgba(160, 244, 255, 0.62);
+  --accent-cyan-text: #c2f8ff;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--bg-pure);
+  color: var(--text-main);
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+}
+
+#app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+#canvas-wrap {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #000000;
+  touch-action: none;
+}
+
+#canvas-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* Top-left subtle status badge */
+.top-badge {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.top-badge .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #7ef0ff;
+  box-shadow: 0 0 10px rgba(126, 240, 255, 0.9);
+}
+
+.top-badge .label {
+  color: rgba(255, 232, 244, 0.82);
+  font-weight: 700;
+}
+
+.top-badge .hint {
+  color: rgba(160, 244, 255, 0.7);
+}
+
+/* Floating glassmorphic bottom HUD */
+.hud {
+  position: fixed;
+  bottom: max(22px, calc(env(safe-area-inset-bottom) + 12px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--hud-bg);
+  border: 1px solid var(--hud-border);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
+  z-index: 20;
+  max-width: calc(100vw - 24px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.hud button {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-main);
+  border: 1px solid rgba(255, 175, 215, 0.22);
+  padding: 8px 15px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+}
+
+.hud button:hover {
+  background: var(--accent-pink);
+  border-color: var(--accent-pink-border);
+  color: #ffffff;
+}
+
+.hud button:active {
+  transform: scale(0.95);
+}
+
+.hud button.active {
+  background: var(--accent-cyan);
+  border-color: var(--accent-cyan-border);
+  color: var(--accent-cyan-text);
+  box-shadow: 0 0 16px rgba(126, 240, 255, 0.18);
+}
+
+/* =========================================================================
+   RESPONSIVE MEDIA QUERIES (Tablets, Phones & Landscape)
+   ========================================================================= */
+
+/* Tablets & compact screens */
+@media (max-width: 1024px) {
+  .top-badge {
+    font-size: 10.5px;
+  }
+
+  .hud button {
+    padding: 8px 14px;
+    font-size: 11px;
+  }
+}
+
+/* Standard Mobile Portrait */
+@media (max-width: 768px) {
+  .top-badge {
+    top: max(14px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(8, 8, 12, 0.45);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .top-badge .hint {
+    display: none;
+  }
+
+  .hud {
+    bottom: max(16px, calc(env(safe-area-inset-bottom) + 10px));
+    gap: 8px;
+    padding: 7px 10px;
+    width: auto;
+  }
+
+  .hud button {
+    padding: 9px 13px;
+    font-size: 11px;
+    min-height: 36px; /* Comfortable thumb tap target */
+  }
+}
+
+/* Small Phones (320px - 480px) */
+@media (max-width: 480px) {
+  .top-badge {
+    font-size: 10px;
+    padding: 4px 10px;
+  }
+
+  .hud {
+    gap: 6px;
+    padding: 6px 8px;
+    width: calc(100vw - 24px);
+    justify-content: space-between;
+  }
+
+  .hud button {
+    flex: 1 1 0;
+    padding: 9px 6px;
+    font-size: 10.5px;
+    text-align: center;
+    letter-spacing: 0.02em;
+  }
+}
+
+/* Mobile Landscape Mode */
+@media (orientation: landscape) and (max-height: 500px) {
+  .top-badge {
+    top: max(10px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    transform: none;
+    font-size: 10px;
+  }
+
+  .top-badge .hint {
+    display: none;
+  }
+
+  .hud {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .hud button {
+    padding: 6px 12px;
+    min-height: 30px;
+    font-size: 10px;
+  }
+}
